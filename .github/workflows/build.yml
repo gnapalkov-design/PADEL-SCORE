@@ -1,0 +1,51 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Arrange source files
+        run: |
+          shopt -s nullglob
+          mkdir -p PadelScoreboard
+          for f in *.swift; do mv "$f" PadelScoreboard/; done
+          ls -R PadelScoreboard
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build without signing
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project PadelScoreboard.xcodeproj \
+            -scheme PadelScoreboard \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }}
+
+      - name: Package IPA
+        run: |
+          mkdir -p ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/PadelScoreboard.app ipa/Payload/
+          cd ipa && zip -qry ../PadelScoreboard.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PadelScoreboard-ipa
+          path: PadelScoreboard.ipa
